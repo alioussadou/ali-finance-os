@@ -1146,8 +1146,6 @@ try {
                       <span className="font-medium tabular-nums">{fmtCad(state.accounts.tfsa)}</span>
                     </div>
                     <div className="flex justify-between py-1 border-b border-slate-100">
-                    </div>
-                    <div className="flex justify-between py-1 border-b border-slate-100">
                       <span className="text-slate-500">WS Chequing</span>
                       <span className="font-medium tabular-nums">{fmtCad(state.accounts.chequing)}</span>
                     </div>
