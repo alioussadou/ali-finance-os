@@ -21,7 +21,8 @@ import {
   FileSpreadsheet,
   Sliders,
   X,
-  Check
+  Check,
+  Trash2
 } from 'lucide-react';
 import { initializeApp, getApps } from 'firebase/app';
 import {
@@ -607,6 +608,41 @@ try {
     setEntryMerchant('');
   };
 
+  const handleDeleteTransaction = (txId) => {
+    setState(prev => {
+      const target = prev.transactions.find(t => t.id === txId);
+      if (!target) return prev;
+      const amt = Number(target.amount) || 0;
+      const nextAccounts = { ...prev.accounts };
+
+      if (target.currency === 'EUR') {
+        nextAccounts.wiseEur = Math.max(
+          0,
+          Number(((nextAccounts.wiseEur || 0) + (target.type === 'income' ? -amt : amt)).toFixed(2))
+        );
+      } else if (target.type === 'income') {
+        nextAccounts.chequing = Math.max(
+          0,
+          Number(((nextAccounts.chequing || 0) - amt).toFixed(2))
+        );
+      }
+
+      const nextHistory = prev.monthlyHistory.map(m => {
+        if (m.month !== '2026-12' || target.type !== 'expense') return m;
+        return target.currency === 'EUR'
+          ? { ...m, eurSpend: Math.max(0, Number((m.eurSpend - amt).toFixed(2))) }
+          : { ...m, cadSpend: Math.max(0, Number((m.cadSpend - amt).toFixed(2))) };
+      });
+
+      return {
+        ...prev,
+        accounts: nextAccounts,
+        monthlyHistory: nextHistory,
+        transactions: prev.transactions.filter(t => t.id !== txId)
+      };
+    });
+  };
+
   // --- CARDING $4,600 AUTO-SPLIT ---
   const handleCardingSplit = () => {
     setState(prev => ({
@@ -1151,6 +1187,14 @@ try {
                         </p>
                       )}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTransaction(tx.id)}
+                      title="Delete transaction"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 ))}
               </div>
