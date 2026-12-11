@@ -28,6 +28,8 @@ import {
   getAuth,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -278,9 +280,14 @@ export default function App() {
       });
   }, [state.fx?.autoUpdate]);
 
-  // 2. Firebase Auth Listener
+  // 2. Firebase Auth Listener + Mobile Redirect Handler
   useEffect(() => {
     if (!auth) return;
+    getRedirectResult(auth).catch((err) => {
+      if (err?.code && err.code !== "auth/popup-closed-by-user") {
+        setAuthError(err.message);
+      }
+    });
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setSyncStatus(u ? 'synced' : 'signed-out');
@@ -371,13 +378,31 @@ export default function App() {
 
   // --- AUTH ACTIONS ---
   const handleGoogleLogin = async () => {
-    if (!auth) return;
+    if (!auth) {
+      setAuthError("Firebase Auth not initialized.");
+      return;
+    }
     setAuthError('');
+    const provider = new GoogleAuthProvider();
+    const isMobileOrStandalone =
+      window.navigator.standalone === true ||
+      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     try {
-      await signInWithPopup(auth, new GoogleAuthProvider());
-      setShowAuthModal(false);
+      if (isMobileOrStandalone) {
+        await signInWithRedirect(auth, provider);
+      } else {
+        await signInWithPopup(auth, provider);
+        setShowAuthModal(false);
+      }
     } catch (err) {
-      setAuthError(err.message);
+      if (
+        err?.code === "auth/popup-blocked" ||
+        err?.code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        await signInWithRedirect(auth, provider);
+      } else {
+        setAuthError(err.message);
+      }
     }
   };
 
