@@ -42,12 +42,12 @@ import {
 
 // --- STANDALONE VITE + FIREBASE INITIALIZATION ---
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyC50uy3is08KojvsC50s2nP31D8sAD418E",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "ali-finance-os.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "ali-finance-os",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "ali-finance-os.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "986102269074",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:986102269074:web:1b725c40e6665d0a06924b",
 };
 
 let auth = null;
@@ -1523,11 +1523,17 @@ export default function App() {
                 </p>
 
                 <button
+                  type="button"
                   onClick={handleGoogleLogin}
                   className="w-full py-2.5 rounded-lg bg-slate-900 text-white font-medium hover:bg-slate-800 transition cursor-pointer"
                 >
                   Continue with Google
                 </button>
+                {authError && (
+                  <p className="p-2 rounded bg-rose-50 border border-rose-200 text-[11px] text-rose-700 break-words">
+                    {authError}
+                  </p>
+                )}
 
                 <div className="relative py-1 text-center text-[11px] text-slate-400">
                   or with email
