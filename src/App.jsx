@@ -538,6 +538,28 @@ try {
     }
 
     const today = new Date().toISOString().slice(0, 10);
+    const currentMonth = today.slice(0, 7);
+
+    // Option A: Apply net deltas for newly imported transactions in the current month
+    let eurDelta = 0;
+    let cadChequingDelta = 0;
+    let decEurSpendDelta = 0;
+    let decCadSpendDelta = 0;
+
+    newlyParsed.forEach((tx) => {
+      if (!tx.date || tx.date.slice(0, 7) < currentMonth) return;
+      const amt = Number(tx.amount) || 0;
+      if (tx.currency === 'EUR') {
+        eurDelta += tx.type === 'income' ? amt : -amt;
+        if (tx.type === 'expense') decEurSpendDelta += amt;
+      } else if (tx.currency === 'CAD') {
+        if (tx.source === 'Wealthsimple Chequing' || tx.source === 'Wise CAD') {
+          cadChequingDelta += tx.type === 'income' ? amt : -amt;
+        }
+        if (tx.type === 'expense') decCadSpendDelta += amt;
+      }
+    });
+
     setState(prev => {
       const updatedAlerts = [...prev.alerts];
       if (vaultPullDetected) {
@@ -548,9 +570,27 @@ try {
           detail: 'Your uploaded Wealthsimple CSV shows a transfer out of your Carding Vault exceeding $1,300. Verify this was a scheduled paycheck and not an impulse transfer.'
         });
       }
+
+      const nextAccounts = {
+        ...prev.accounts,
+        wiseEur: Math.max(0, Number(((prev.accounts.wiseEur || 0) + eurDelta).toFixed(2))),
+        chequing: Math.max(0, Number(((prev.accounts.chequing || 0) + cadChequingDelta).toFixed(2)))
+      };
+
+      const nextHistory = prev.monthlyHistory.map(m => {
+        if (m.month !== currentMonth) return m;
+        return {
+          ...m,
+          eurSpend: Number(((m.eurSpend || 0) + decEurSpendDelta).toFixed(2)),
+          cadSpend: Number(((m.cadSpend || 0) + decCadSpendDelta).toFixed(2))
+        };
+      });
+
       return {
         ...prev,
         lastSyncDate: today,
+        accounts: nextAccounts,
+        monthlyHistory: nextHistory,
         transactions: [...newlyParsed, ...prev.transactions].slice(0, 250),
         alerts: updatedAlerts.slice(0, 8)
       };
