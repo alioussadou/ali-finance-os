@@ -80,11 +80,11 @@ const INITIAL_STATE = {
     source: 'ECB / Frankfurter'
   },
   accounts: {
-    chequing: 634.43,
+    chequing: 222.07,
     cardingVault: 3905.29,
     cardingFloor: 3905.29,
-    tfsa: 3104.50,
-    trading: 10684.86,
+    tfsa: 3552.92,
+    trading: 14977.86,
     locBalance: 2000.00,
     locLimit: 15000.00,
     locApr: 4.7,
@@ -113,7 +113,7 @@ const INITIAL_STATE = {
       expectedDate: '2027-03',
       amount: 5000.00,
       status: 'Expected',
-      allocation: { vault: 0, tfsa: 0, trading: 0, lifestyle: 0 }
+      allocation: { vault: 0, tfsa: 3552.92, trading: 14977.86, lifestyle: 0 }
     },
     {
       id: 'ls-tax',
@@ -121,13 +121,13 @@ const INITIAL_STATE = {
       expectedDate: '2027-04',
       amount: 2000.00,
       status: 'Expected',
-      allocation: { vault: 0, tfsa: 0, trading: 0, lifestyle: 0 }
+      allocation: { vault: 0, tfsa: 3552.92, trading: 14977.86, lifestyle: 0 }
     },
     {
       expectedDate: '2027-04',
       amount: 4788.41,
       status: 'Expected',
-      allocation: { vault: 0, tfsa: 0, trading: 0, lifestyle: 0 }
+      allocation: { vault: 0, tfsa: 3552.92, trading: 14977.86, lifestyle: 0 }
     }
   ],
   swingPositions: [
@@ -249,7 +249,7 @@ export default function App() {
 
   // Windfall splitter modal
   const [splittingLumpSum, setSplittingLumpSum] = useState(null);
-  const [splitForm, setSplitForm] = useState({ vault: 0, tfsa: 0, trading: 0, lifestyle: 0 });
+  const [splitForm, setSplitForm] = useState({ vault: 0, tfsa: 3552.92, trading: 14977.86, lifestyle: 0 });
 
   const isRemoteUpdate = useRef(false);
 
@@ -446,7 +446,10 @@ try {
         try {
           const pdfText = await extractPdfText(file);
           const parseAccountCad = (acctId) => {
-            const m = pdfText.match(new RegExp(acctId + '[\\s\\S]{0,160}?(-?\\$[0-9,]+\\.[0-9]{2})\\s*CAD'));
+            const idx = pdfText.indexOf(acctId);
+            if (idx === -1) return null;
+            const slice = pdfText.slice(idx, idx + 280);
+            const m = slice.match(/(-?\$[0-9,]+\.[0-9]{2})\s*CAD/);
             if (!m) return null;
             return parseFloat(m[1].replace(/[$,]/g, ''));
           };
@@ -806,7 +809,7 @@ try {
   // --- WINDFALL BUCKET LOCK ---
   const openWindfallModal = (ls) => {
     setSplittingLumpSum(ls);
-    setSplitForm(ls.allocation || { vault: 0, tfsa: 0, trading: 0, lifestyle: 0 });
+    setSplitForm(ls.allocation || { vault: 0, tfsa: 3552.92, trading: 14977.86, lifestyle: 0 });
   };
 
   const saveWindfallSplit = () => {
