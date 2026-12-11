@@ -1,3 +1,5 @@
+import * as pdfjsLib from 'pdfjs-dist';
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ShieldAlert,
@@ -419,6 +421,18 @@ try {
   };
 
   // --- SUNDAY MULTI-FILE CSV BATCH IMPORTER ---
+  const extractPdfText = async (file) => {
+    const buffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+    let fullText = '';
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      fullText += content.items.map(item => item.str).join(' ') + '\n';
+    }
+    return fullText;
+  };
+
   const handleBatchCsvUpload = async (fileList) => {
     const files = Array.from(fileList || []);
     if (!files.length) return;
@@ -427,8 +441,42 @@ try {
     const newlyParsed = [];
     const detectedFiles = [];
     let vaultPullDetected = false;
+    const accountOverrides = {};
+    let nextHoldingsSnapshot = null;
 
     for (const file of files) {
+      // 0. Wealthsimple Balance Confirmation Statement PDF
+      if (file.name.toLowerCase().endsWith('.pdf')) {
+        try {
+          const pdfText = await extractPdfText(file);
+          const parseAccountCad = (acctId) => {
+            const m = pdfText.match(new RegExp(acctId + '[\\s\\S]{0,160}?(-?\\$[0-9,]+\\.[0-9]{2})\\s*CAD'));
+            if (!m) return null;
+            return parseFloat(m[1].replace(/[$,]/g, ''));
+          };
+
+          const chq = parseAccountCad('WK2P2D533CAD');
+          const vault = parseAccountCad('WZ15QZD07CAD');
+          const margin = parseAccountCad('HQD11ZQ03CAD');
+          const trading = parseAccountCad('HQCKDR708CAD');
+          const tfsa = parseAccountCad('HQDCM6JK4CAD');
+
+          let matchedCount = 0;
+          if (chq !== null) { accountOverrides.chequing = chq; matchedCount++; }
+          if (vault !== null) { accountOverrides.cardingVault = vault; matchedCount++; }
+          if (margin !== null) { accountOverrides.locBalance = Math.abs(margin); matchedCount++; }
+          if (trading !== null) { accountOverrides.trading = trading; matchedCount++; }
+          if (tfsa !== null) { accountOverrides.tfsa = tfsa; matchedCount++; }
+
+          const dateMatch = pdfText.match(/as of\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})/i);
+          detectedFiles.push(`WS Balance PDF (${matchedCount} accounts${dateMatch ? ' · ' + dateMatch[1] : ''})`);
+        } catch (pdfErr) {
+          console.error('PDF parse error:', pdfErr);
+          detectedFiles.push(`PDF Error (${file.name})`);
+        }
+        continue;
+      }
+
       const text = await file.text();
       const rows = parseCSVRows(text);
       if (!rows.length) continue;
@@ -535,6 +583,51 @@ try {
           }
         });
       }
+      // 5. Wealthsimple Holdings Report CSV (holdings-report-YYYY-MM-DD.csv)
+      else if ('Symbol' in sample && 'Market Value' in sample && 'Account Number' in sample) {
+        const validRows = rows.filter(
+          r => r['Account Name'] && !String(r['Account Name']).startsWith('As of ')
+        );
+        const footerRow = rows.find(r => String(r['Account Name'] || '').startsWith('As of '));
+        const asOfLabel = footerRow ? String(footerRow['Account Name']).replace(/^As of\s+/i, '').trim() : new Date().toISOString().slice(0, 10);
+
+        // Derive implied USD -> CAD rate from USD equity rows in the file
+        let usdToCad = 1.425;
+        const fxSample = validRows.find(
+          r => r['Market Value Currency'] === 'USD' && parseFloat(r['Book Value (Market)']) > 0 && parseFloat(r['Book Value (CAD)']) > 0
+        );
+        if (fxSample) {
+          usdToCad = parseFloat(fxSample['Book Value (CAD)']) / parseFloat(fxSample['Book Value (Market)']);
+        }
+
+        const totalsByAcct = {};
+        validRows.forEach(r => {
+          const acctNum = String(r['Account Number'] || '').trim();
+          const mv = parseFloat(r['Market Value']) || 0;
+          const cur = r['Market Value Currency'] || 'CAD';
+          const cadVal = cur === 'USD' ? mv * usdToCad : mv;
+          totalsByAcct[acctNum] = (totalsByAcct[acctNum] || 0) + cadVal;
+        });
+
+        let updatedAccts = 0;
+        Object.entries(totalsByAcct).forEach(([acctNum, cadTotal]) => {
+          const rounded = Number(cadTotal.toFixed(2));
+          if (acctNum.includes('WZ15QZD07CAD')) { accountOverrides.cardingVault = rounded; updatedAccts++; }
+          else if (acctNum.includes('HQD11ZQ03CAD')) { accountOverrides.locBalance = Math.abs(rounded); updatedAccts++; }
+          else if (acctNum.includes('HQCKDR708CAD')) { accountOverrides.trading = rounded; updatedAccts++; }
+          else if (acctNum.includes('HQDCM6JK4CAD')) { accountOverrides.tfsa = rounded; updatedAccts++; }
+        });
+
+        nextHoldingsSnapshot = {
+          asOf: asOfLabel,
+          positionsCount: validRows.length,
+          usdToCad: Number(usdToCad.toFixed(4)),
+          accountTotalsCad: Object.fromEntries(
+            Object.entries(totalsByAcct).map(([k, v]) => [k, Number(v.toFixed(2))])
+          )
+        };
+        detectedFiles.push(`WS Holdings (${validRows.length} positions · ${updatedAccts} accounts)`);
+      }
     }
 
     const today = new Date().toISOString().slice(0, 10);
@@ -574,7 +667,8 @@ try {
       const nextAccounts = {
         ...prev.accounts,
         wiseEur: Math.max(0, Number(((prev.accounts.wiseEur || 0) + eurDelta).toFixed(2))),
-        chequing: Math.max(0, Number(((prev.accounts.chequing || 0) + cadChequingDelta).toFixed(2)))
+        chequing: Math.max(0, Number(((prev.accounts.chequing || 0) + cadChequingDelta).toFixed(2))),
+        ...accountOverrides
       };
 
       const nextHistory = prev.monthlyHistory.map(m => {
@@ -589,6 +683,7 @@ try {
       return {
         ...prev,
         lastSyncDate: today,
+        ...(nextHoldingsSnapshot ? { holdingsSnapshot: nextHoldingsSnapshot } : {}),
         accounts: nextAccounts,
         monthlyHistory: nextHistory,
         transactions: [...newlyParsed, ...prev.transactions].slice(0, 250),
@@ -1092,11 +1187,11 @@ try {
                     Click to select Sunday CSV files
                   </span>
                   <span className="text-[11px] text-slate-400 mt-1">
-                    Supports multi-file selection (.csv)
+                    Supports multi-file selection (.csv, .pdf)
                   </span>
                   <input
                     type="file"
-                    accept=".csv"
+                    accept=".csv,.pdf"
                     multiple
                     onChange={(e) => handleBatchCsvUpload(e.target.files)}
                     className="hidden"
@@ -1487,11 +1582,11 @@ try {
             <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 hover:border-slate-400 rounded-xl p-6 text-center cursor-pointer transition bg-slate-50">
               <Upload className="w-6 h-6 text-slate-500 mb-2" />
               <span className="text-xs font-medium text-slate-900">
-                Choose CSV Files
+                Choose CSV / PDF Files
               </span>
               <input
                 type="file"
-                accept=".csv"
+                accept=".csv,.pdf"
                 multiple
                 onChange={(e) => handleBatchCsvUpload(e.target.files)}
                 className="hidden"
