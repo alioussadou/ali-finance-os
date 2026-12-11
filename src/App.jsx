@@ -378,33 +378,28 @@ export default function App() {
 
   // --- AUTH ACTIONS ---
   const handleGoogleLogin = async () => {
-    if (!auth) {
-      setAuthError("Firebase Auth not initialized.");
-      return;
-    }
-    setAuthError('');
-    const provider = new GoogleAuthProvider();
-    const isMobileOrStandalone =
-      window.navigator.standalone === true ||
-      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-    try {
-      if (isMobileOrStandalone) {
-        await signInWithRedirect(auth, provider);
-      } else {
-        await signInWithPopup(auth, provider);
-        setShowAuthModal(false);
-      }
-    } catch (err) {
-      if (
-        err?.code === "auth/popup-blocked" ||
-        err?.code === "auth/operation-not-supported-in-this-environment"
-      ) {
-        await signInWithRedirect(auth, provider);
-      } else {
-        setAuthError(err.message);
-      }
-    }
-  };
+if (!auth) {
+  setAuthError("Firebase Auth not initialized.");
+  return;
+}
+setAuthError('');
+const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: 'select_account' });
+try {
+  const cred = await signInWithPopup(auth, provider);
+  if (cred?.user) {
+    setUser(cred.user);
+    setSyncStatus('synced');
+    setShowAuthModal(false);
+  }
+} catch (err) {
+  if (err?.code === "auth/popup-blocked") {
+    await signInWithRedirect(auth, provider);
+  } else {
+    setAuthError(`${err?.code || 'Error'}: ${err?.message || 'Sign-in failed'}`);
+  }
+}
+};
 
   const handleEmailAuth = async (e) => {
     e.preventDefault();
