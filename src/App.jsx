@@ -238,6 +238,7 @@ export default function App() {
   const [authMode, setAuthMode] = useState('login');
   const [authError, setAuthError] = useState('');
   const [importSummary, setImportSummary] = useState(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [locPayment, setLocPayment] = useState(650);
 
   // Quick manual entry state
@@ -427,6 +428,13 @@ try {
       fullText += content.items.map(item => item.str).join(' ') + '\n';
     }
     return fullText;
+  };
+
+
+  const cleanAccounts = (acc) => {
+    if (!acc || typeof acc !== 'object') return {};
+    const { fhsa, ...rest } = acc;
+    return rest;
   };
 
   const handleBatchCsvUpload = async (fileList) => {
@@ -664,7 +672,7 @@ try {
       }
 
       const nextAccounts = {
-        ...prev.accounts,
+        ...cleanAccounts(prev.accounts),
         wiseEur: Math.max(0, Number(((prev.accounts.wiseEur || 0) + eurDelta).toFixed(2))),
         chequing: Math.max(0, Number(((prev.accounts.chequing || 0) + cadChequingDelta).toFixed(2))),
         ...accountOverrides
@@ -781,8 +789,7 @@ try {
   const handleCardingSplit = () => {
     setState(prev => ({
       ...prev,
-      accounts: {
-        ...prev.accounts,
+      accounts: { ...cleanAccounts(prev.accounts),
         chequing: Number((prev.accounts.chequing + 2600).toFixed(2)),
         cardingVault: Number((prev.accounts.cardingVault + 2000).toFixed(2))
       },
@@ -1178,7 +1185,16 @@ try {
                   Select all 4 weekly exports at once: Wealthsimple (Activities, Chequing, Credit Card) + Wise (<code>transaction-history.csv</code>). Duplicates are skipped automatically.
                 </p>
 
-                <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 hover:border-slate-400 rounded-xl p-6 text-center cursor-pointer transition bg-slate-50/50">
+                <label className={`flex flex-col items-center justify-center border-2 border-dashed ${isDraggingFile ? 'border-slate-900 bg-slate-100' : 'border-slate-200'} hover:border-slate-400 rounded-xl p-6 text-center cursor-pointer transition bg-slate-50/50`} onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsDraggingFile(true); }}
+              onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsDraggingFile(false); }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsDraggingFile(false);
+                if (e.dataTransfer?.files?.length) {
+                  handleBatchCsvUpload(e.dataTransfer.files);
+                }
+              }} >
                   <Upload className="w-6 h-6 text-slate-400 mb-2" />
                   <span className="text-xs font-medium text-slate-800">
                     Click to select Sunday CSV files
@@ -1407,8 +1423,7 @@ try {
                       onChange={(e) =>
                         setState(prev => ({
                           ...prev,
-                          accounts: {
-                            ...prev.accounts,
+                          accounts: { ...cleanAccounts(prev.accounts),
                             wiseEur: parseFloat(e.target.value) || 0
                           }
                         }))
@@ -1576,7 +1591,16 @@ try {
               Drop your Wealthsimple CSVs and Wise <code>transaction-history.csv</code> together. New entries sync automatically to your cloud account.
             </p>
 
-            <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 hover:border-slate-400 rounded-xl p-6 text-center cursor-pointer transition bg-slate-50">
+            <label className={`flex flex-col items-center justify-center border-2 border-dashed ${isDraggingFile ? 'border-slate-900 bg-slate-100' : 'border-slate-200'} hover:border-slate-400 rounded-xl p-6 text-center cursor-pointer transition bg-slate-50`} onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsDraggingFile(true); }}
+              onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsDraggingFile(false); }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsDraggingFile(false);
+                if (e.dataTransfer?.files?.length) {
+                  handleBatchCsvUpload(e.dataTransfer.files);
+                }
+              }} >
               <Upload className="w-6 h-6 text-slate-500 mb-2" />
               <span className="text-xs font-medium text-slate-900">
                 Choose CSV / PDF Files
