@@ -84,7 +84,6 @@ const INITIAL_STATE = {
     cardingVault: 3905.29,
     cardingFloor: 3905.29,
     tfsa: 3104.50,
-    fhsa: 2505.47,
     trading: 10684.86,
     locBalance: 2000.00,
     locLimit: 15000.00,
@@ -125,8 +124,6 @@ const INITIAL_STATE = {
       allocation: { vault: 0, tfsa: 0, trading: 0, lifestyle: 0 }
     },
     {
-      id: 'ls-fhsa',
-      title: 'FHSA Withholding Tax Refund (Fed + QC)',
       expectedDate: '2027-04',
       amount: 4788.41,
       status: 'Expected',
@@ -349,7 +346,6 @@ export default function App() {
       (a.chequing || 0) +
       (a.cardingVault || 0) +
       (a.tfsa || 0) +
-      (a.fhsa || 0) +
       (a.trading || 0) +
       (a.wiseCad || 0) +
       wiseEurInCad
@@ -1140,8 +1136,6 @@ try {
                       <span className="font-medium tabular-nums">{fmtCad(state.accounts.tfsa)}</span>
                     </div>
                     <div className="flex justify-between py-1 border-b border-slate-100">
-                      <span className="text-slate-500">FHSA Residual</span>
-                      <span className="font-medium tabular-nums">{fmtCad(state.accounts.fhsa)}</span>
                     </div>
                     <div className="flex justify-between py-1 border-b border-slate-100">
                       <span className="text-slate-500">WS Chequing</span>
